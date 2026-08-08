@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Panel Administrativo</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="bg-light">
+<nav class="navbar navbar-dark bg-danger px-3">
+    <span class="navbar-brand">Panel de Control Admin</span>
+    <button class="btn btn-outline-light" onclick="AuthService.logout()">Cerrar Sesión</button>
+</nav>
+
+<div class="container mt-4">
+    <!-- Resumen General -->
+    <div class="row mb-4">
+        <div class="col-md-3"><div class="card p-3 text-center"><h5>Total Usuarios</h5><h2 id="totalUsers">0</h2></div></div>
+        <div class="col-md-3"><div class="card p-3 text-center"><h5>Ingresos Globales</h5><h2 id="totalIngresos">$0</h2></div></div>
+        <div class="col-md-3"><div class="card p-3 text-center"><h5>Gastos Globales</h5><h2 id="totalGastos">$0</h2></div></div>
+        <div class="col-md-3"><div class="card p-3 text-center"><h5>Balance Global</h5><h2 id="totalBalance">$0</h2></div></div>
+    </div>
+
+    <h3>Reporte de Usuarios (Sobrepresupuesto)</h3>
+    <table class="table bg-white shadow-sm mt-3">
+        <thead><tr><th>Nombre</th><th>Gastos</th><th>Presupuesto</th><th>Estado</th></tr></thead>
+        <tbody id="adminTable"></tbody>
+    </table>
+</div>
+
+<script src="js/storage.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/transactions.js"></script>
+<script src="js/budgets.js"></script>
+<script src="js/admin.js"></script>
+<script>
+    const user = AuthService.getCurrentUser();
+    if (!user || user.role !== 'admin') window.location.href = 'index.html';
+
+    function renderAdmin() {
+        const db = StorageService.get();
+        const report = AdminService.getGeneralReport();
+
+        // Cálculos Globales
+        const gIngresos = db.transactions.filter(t => t.type === 'ingreso').reduce((s,t) => s + t.amount, 0);
+        const gGastos = db.transactions.filter(t => t.type === 'gasto').reduce((s,t) => s + t.amount, 0);
+
+        document.getElementById('totalUsers').innerText = db.users.filter(u => u.role !== 'admin').length;
+        document.getElementById('totalIngresos').innerText = '$' + gIngresos.toLocaleString();
+        document.getElementById('totalGastos').innerText = '$' + gGastos.toLocaleString();
+        document.getElementById('totalBalance').innerText = '$' + (gIngresos - gGastos).toLocaleString();
+
+        document.getElementById('adminTable').innerHTML = report.map(u => `
+            <tr class="${u.overBudget ? 'table-danger' : ''}">
+                <td>${u.name}</td><td>$${u.gastos.toLocaleString()}</td><td>$${u.budget.toLocaleString()}</td>
+                <td>${u.overBudget ? '⚠️ SOBREPRESUPUESTO' : 'Normal'}</td>
+            </tr>
+        `).join('');
+    }
+    renderAdmin();
+</script>
+</body>
+</html>

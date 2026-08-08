@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard Usuario</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-light">
+<nav class="navbar navbar-dark bg-dark px-3">
+    <span class="navbar-brand">Finanzas App</span>
+    <button class="btn btn-outline-light" onclick="AuthService.logout()">Salir</button>
+</nav>
+
+<div class="container mt-4">
+    <!-- Formulario -->
+    <div class="card p-4 shadow-sm mb-4">
+        <h5>Registrar Movimiento</h5>
+        <form id="txForm" class="row g-3">
+            <div class="col-md-2"><select id="type" class="form-select"><option value="ingreso">Ingreso</option><option value="gasto">Gasto</option></select></div>
+            <div class="col-md-3"><input type="text" id="desc" class="form-control" placeholder="Descripción" required></div>
+            <div class="col-md-2"><input type="number" id="amount" class="form-control" placeholder="Monto" required></div>
+            <div class="col-md-3"><input type="date" id="date" class="form-control" required></div>
+            <div class="col-md-2"><button type="submit" class="btn btn-primary w-100">Guardar</button></div>
+        </form>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card p-3 mb-4 bg-white shadow-sm">
+        <h5>Filtrar Movimientos</h5>
+        <div class="row g-3">
+            <div class="col-md-3">
+                <select id="filterType" class="form-select" onchange="render()">
+                    <option value="">Todos los tipos</option>
+                    <option value="ingreso">Ingresos</option>
+                    <option value="gasto">Gastos</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <input type="date" id="filterDate" class="form-control" onchange="render()">
+            </div>
+            <div class="col-md-2">
+                <button class="btn btn-secondary w-100" onclick="clearFilters()">Limpiar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="summary" class="row mb-4"></div>
+
+    <div class="row">
+        <div class="col-md-8">
+            <table class="table bg-white shadow-sm">
+                <thead><tr><th>Tipo</th><th>Descripción</th><th>Monto</th><th>Fecha</th><th>Acción</th></tr></thead>
+                <tbody id="txTable"></tbody>
+            </table>
+        </div>
+        <div class="col-md-4">
+            <div class="card p-3 shadow-sm"><canvas id="myChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<script src="js/storage.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/transactions.js"></script>
+<script>
+    const user = AuthService.getCurrentUser();
+    let myChart = null;
+
+    function render() {
+        let txs = TransactionService.getByUser(user.userId);
+
+        // Filtros
+        const typeF = document.getElementById('filterType').value;
+        const dateF = document.getElementById('filterDate').value;
+
+        if (typeF) txs = txs.filter(t => t.type === typeF);
+        if (dateF) txs = txs.filter(t => t.date === dateF);
+
+        const summary = TransactionService.getFinancialSummary(user.userId);
+
+        document.getElementById('summary').innerHTML = `
+            <div class="col-4"><div class="card p-3">Balance: $${summary.balance.toLocaleString()}</div></div>
+            <div class="col-4"><div class="card p-3">Ingresos: $${summary.ingresos.toLocaleString()}</div></div>
+            <div class="col-4"><div class="card p-3">Gastos: $${summary.gastos.toLocaleString()}</div></div>
+        `;
+
+        document.getElementById('txTable').innerHTML = txs.map(t => `
+            <tr><td>${t.type}</td><td>${t.description}</td><td>$${t.amount.toLocaleString()}</td><td>${t.date}</td>
+            <td><button class="btn btn-sm btn-danger" onclick="deleteTx(${t.id})">Eliminar</button></td></tr>
+        `).join('');
+
+        updateChart(summary);
+    }
+
+    function clearFilters() {
+        document.getElementById('filterType').value = '';
+        document.getElementById('filterDate').value = '';
+        render();
+    }
+
+    function updateChart(data) {
+        const ctx = document.getElementById('myChart').getContext('2d');
+        if (myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type: 'pie',
+            data: { labels: ['Ingresos', 'Gastos'], datasets: [{ data: [data.ingresos, data.gastos], backgroundColor: ['#28a745', '#dc3545'] }] }
+        });
+    }
+
+    document.getElementById('txForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        TransactionService.add({
+            userId: user.userId,
+            type: document.getElementById('type').value,
+            description: document.getElementById('desc').value,
+            amount: parseFloat(document.getElementById('amount').value),
+            date: document.getElementById('date').value
+        });
+        render();
+        e.target.reset();
+    });
+
+    function deleteTx(id) { TransactionService.delete(id); render(); }
+    render();
+</script>
+</body>
+</html>
